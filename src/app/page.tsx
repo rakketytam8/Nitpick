@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
 
@@ -49,18 +51,72 @@ export default function Home() {
   const [language, setLanguage] = useState<Language>('javascript');
   const [code, setCode] = useState(DEFAULT_CODE.javascript);
   const [review, setReview] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
+
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const outputRef = useRef<HTMLDivElement>(null);
 
   function handleLanguageChange(lang: Language) {
     setLanguage(lang);
     setCode(DEFAULT_CODE[lang]);
   }
 
+  function handleStop() {
+    abortControllerRef.current?.abort();
+  }
+
   async function handleReview() {
-    setIsLoading(true);
+    abortControllerRef.current = new AbortController();
+    setIsStreaming(true);
     setReview('');
-    // Streaming logic wired up in a later step
-    setIsLoading(false);
+
+    try {
+      const response = await fetch('/api/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, language }),
+        signal: abortControllerRef.current.signal,
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Unknown error' }));
+        setReview(`**Error ${response.status}:** ${err.error ?? 'Request failed'}`);
+        return;
+      }
+
+      if (!response.body) {
+        setReview('**Error:** No response body received.');
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        setReview((prev) => {
+          const next = prev + chunk;
+          // Scroll output panel to bottom as content arrives
+          requestAnimationFrame(() => {
+            if (outputRef.current) {
+              outputRef.current.scrollTop = outputRef.current.scrollHeight;
+            }
+          });
+          return next;
+        });
+      }
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') {
+        setReview((prev) => prev + '\n\n*Review stopped.*');
+      } else {
+        setReview(`**Error:** ${(err as Error).message}`);
+      }
+    } finally {
+      setIsStreaming(false);
+      abortControllerRef.current = null;
+    }
   }
 
   return (
@@ -68,7 +124,7 @@ export default function Home() {
       {/* Header */}
       <header className="flex-shrink-0 border-b border-gray-800 px-6 py-4">
         <h1 className="text-lg font-semibold tracking-tight">
-          <span className="text-blue-400">Code</span>Review AI
+          Nitpick
         </h1>
       </header>
 
@@ -97,6 +153,41 @@ export default function Home() {
                 </option>
               ))}
             </select>
+
+            <div className="ml-auto">
+              {isStreaming ? (
+                <button
+                  onClick={handleStop}
+                  className="inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-medium
+                    bg-red-600/20 hover:bg-red-600/30 border border-red-600/40
+                    text-red-400 hover:text-red-300 transition-colors duration-150"
+                >
+                  <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                    <rect x="6" y="6" width="12" height="12" rx="1" />
+                  </svg>
+                  Stop
+                </button>
+              ) : (
+                <button
+                  onClick={handleReview}
+                  disabled={!code.trim()}
+                  className="inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-medium
+                    bg-blue-600 hover:bg-blue-500 active:bg-blue-700
+                    disabled:opacity-40 disabled:cursor-not-allowed
+                    text-white transition-colors duration-150
+                    shadow-lg shadow-blue-900/30"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"
+                    />
+                  </svg>
+                  Review Code
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Monaco Editor */}
@@ -121,51 +212,20 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Center — Review Code button */}
-        <div className="flex-shrink-0 flex items-center justify-center px-4 py-4 md:px-3 md:py-0 bg-gray-950">
-          <button
-            onClick={handleReview}
-            disabled={isLoading || !code.trim()}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium
-              bg-blue-600 hover:bg-blue-500 active:bg-blue-700
-              disabled:opacity-40 disabled:cursor-not-allowed
-              text-white transition-colors duration-150
-              shadow-lg shadow-blue-900/30 whitespace-nowrap"
-          >
-            {isLoading ? (
-              <>
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Reviewing…
-              </>
-            ) : (
-              <>
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"
-                  />
-                </svg>
-                Review Code
-              </>
-            )}
-          </button>
-        </div>
-
         {/* Right panel — review output */}
         <div className="flex-1 flex flex-col overflow-hidden min-h-[40vh] md:min-h-0">
           {/* Toolbar */}
-          <div className="flex-shrink-0 flex items-center px-4 py-3 border-b border-gray-800 bg-gray-900/50">
+          <div className="flex-shrink-0 flex items-center gap-3 px-4 py-3 border-b border-gray-800 bg-gray-900/50">
             <span className="text-xs font-medium text-gray-400 uppercase tracking-wider">
               Review Output
             </span>
-            {review && (
+            {isStreaming && (
+              <span className="flex items-center gap-1.5 text-xs text-blue-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                Streaming…
+              </span>
+            )}
+            {review && !isStreaming && (
               <button
                 onClick={() => setReview('')}
                 className="ml-auto text-xs text-gray-500 hover:text-gray-300 transition-colors"
@@ -176,11 +236,13 @@ export default function Home() {
           </div>
 
           {/* Output area */}
-          <div className="flex-1 overflow-y-auto p-4">
+          <div ref={outputRef} className="flex-1 overflow-y-auto p-4">
             {review ? (
-              <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">
-                {review}
-              </p>
+              <div className="prose-review">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {review}
+                </ReactMarkdown>
+              </div>
             ) : (
               <div className="h-full flex flex-col items-center justify-center gap-3 select-none">
                 <svg

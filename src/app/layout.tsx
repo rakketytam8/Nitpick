@@ -14,7 +14,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "CodeReview AI",
+  title: "Nitpick",
   description: "AI-powered code review using Claude",
 };
 
