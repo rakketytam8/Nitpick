@@ -16,6 +16,15 @@ const LANGUAGES = [
 
 type Language = (typeof LANGUAGES)[number]['value'];
 
+const FOCUS_OPTIONS = [
+  { value: 'general',    label: 'General' },
+  { value: 'security',   label: 'Security' },
+  { value: 'performance', label: 'Performance' },
+  { value: 'clean-code', label: 'Clean Code' },
+] as const;
+
+type Focus = (typeof FOCUS_OPTIONS)[number]['value'];
+
 const DEFAULT_CODE: Record<Language, string> = {
   javascript: `function fibonacci(n) {
   if (n <= 1) return n;
@@ -50,6 +59,7 @@ fn main() {
 export default function Home() {
   const [language, setLanguage] = useState<Language>('javascript');
   const [code, setCode] = useState(DEFAULT_CODE.javascript);
+  const [focus, setFocus] = useState<Focus>('general');
   const [review, setReview] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
 
@@ -74,7 +84,7 @@ export default function Home() {
       const response = await fetch('/api/review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, language }),
+        body: JSON.stringify({ code, language, focus }),
         signal: abortControllerRef.current.signal,
       });
 
@@ -216,9 +226,25 @@ export default function Home() {
         <div className="flex-1 flex flex-col overflow-hidden min-h-[40vh] md:min-h-0">
           {/* Toolbar */}
           <div className="flex-shrink-0 flex items-center gap-3 px-4 py-3 border-b border-gray-800 bg-gray-900/50">
-            <span className="text-xs font-medium text-gray-400 uppercase tracking-wider">
-              Review Output
-            </span>
+            <label
+              htmlFor="focus-select"
+              className="text-xs font-medium text-gray-400 uppercase tracking-wider"
+            >
+              Focus
+            </label>
+            <select
+              id="focus-select"
+              value={focus}
+              onChange={(e) => setFocus(e.target.value as Focus)}
+              disabled={isStreaming}
+              className="bg-gray-800 border border-gray-700 rounded-md px-3 py-1.5 text-sm text-gray-200 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {FOCUS_OPTIONS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
             {isStreaming && (
               <span className="flex items-center gap-1.5 text-xs text-blue-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />

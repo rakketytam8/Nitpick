@@ -3,19 +3,38 @@ import { NextRequest } from 'next/server';
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-const SYSTEM_PROMPT =
-  'You are a senior code reviewer. Analyze the provided code for bugs, security issues, ' +
-  'performance problems, readability, and best practices. Be specific and reference line numbers. ' +
+const BASE_PROMPT =
+  'You are a senior code reviewer. Be specific and reference line numbers where relevant. ' +
   'Format your response in markdown.';
+
+const FOCUS_PROMPTS: Record<string, string> = {
+  general:
+    'Analyze the code thoroughly covering bugs, security vulnerabilities, performance issues, ' +
+    'readability, and best practices. Provide a balanced review across all areas.',
+  security:
+    'Focus primarily on security vulnerabilities — injection flaws, authentication issues, ' +
+    'insecure data handling, exposure of sensitive information, and insecure dependencies. ' +
+    'Still note any critical bugs or glaring issues outside security.',
+  performance:
+    'Focus primarily on performance — algorithmic complexity, unnecessary computations, ' +
+    'memory usage, I/O inefficiencies, caching opportunities, and scalability concerns. ' +
+    'Still note any critical bugs or security issues you spot.',
+  'clean-code':
+    'Focus primarily on code quality — naming clarity, function length and responsibility, ' +
+    'code duplication, abstraction levels, readability, and adherence to SOLID principles. ' +
+    'Still note any critical bugs or security issues you spot.',
+};
 
 export async function POST(req: NextRequest) {
   let code: string;
   let language: string;
+  let focus: string;
 
   try {
     const body = await req.json();
     code = body.code;
     language = body.language;
+    focus = body.focus ?? 'general';
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
       status: 400,
@@ -37,6 +56,8 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  const focusPrompt = FOCUS_PROMPTS[focus] ?? FOCUS_PROMPTS.general;
+  const systemPrompt = `${BASE_PROMPT}\n\n${focusPrompt}`;
   const userMessage = `Please review the following ${language} code:\n\n\`\`\`${language}\n${code}\n\`\`\``;
 
   const stream = new ReadableStream({
@@ -47,7 +68,7 @@ export async function POST(req: NextRequest) {
         const anthropicStream = client.messages.stream({
           model: 'claude-sonnet-4-6',
           max_tokens: 2048,
-          system: SYSTEM_PROMPT,
+          system: systemPrompt,
           messages: [{ role: 'user', content: userMessage }],
         });
 
