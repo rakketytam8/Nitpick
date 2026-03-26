@@ -9,8 +9,6 @@ An AI-powered code review tool that streams real-time feedback on your code usin
 <img width="1440" height="813" alt="image" src="https://github.com/user-attachments/assets/4e0dd5a0-9a86-42e5-9db1-68840af6db7a" />
 
 
-> _Replace this placeholder with an actual screenshot once the app is running._
-
 ---
 
 ## Tech Stack
