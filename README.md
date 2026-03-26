@@ -2,13 +2,12 @@
 
 An AI-powered code review tool that streams real-time feedback on your code using Claude. Paste any code snippet, choose a language and review focus, and get detailed, markdown-formatted analysis — token by token — directly in the browser.
 
-Built as a frontend engineering portfolio project demonstrating streaming APIs, real-time UI updates, and a polished developer-tool aesthetic.
-
 ---
 
 ## Screenshot
 
-![Nitpick screenshot](./public/screenshot.png)
+<img width="1440" height="813" alt="image" src="https://github.com/user-attachments/assets/4e0dd5a0-9a86-42e5-9db1-68840af6db7a" />
+
 
 > _Replace this placeholder with an actual screenshot once the app is running._
 
